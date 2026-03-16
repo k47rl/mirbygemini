@@ -1,5 +1,8 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase/client";
+import { useParams } from "next/navigation";
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -7,16 +10,43 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { ArrowLeft, Share2, Download, TrendingUp, AlertCircle, Info } from "lucide-react";
 import Link from "next/link";
 
-const data = [
-  { name: "Step 1", value: 400 },
-  { name: "Step 2", value: 300 },
-  { name: "Step 3", value: 600 },
-  { name: "Step 4", value: 800 },
-  { name: "Step 5", value: 500 },
-  { name: "Step 6", value: 900 },
-];
+export default function PredictionReport() {
+  const params = useParams();
+  const [simulation, setSimulation] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
 
-export default function PredictionReport({ params }: { params: { id: string } }) {
+  useEffect(() => {
+    async function loadData() {
+      const { data, error } = await supabase
+        .from('simulations')
+        .select('*')
+        .eq('id', params.id)
+        .single();
+
+      if (data) setSimulation(data);
+      setLoading(false);
+    }
+    loadData();
+  }, [params.id]);
+
+  if (loading) return <div className="min-h-screen bg-black flex items-center justify-center text-white font-bold tracking-tighter">Initializing Swarm Analysis...</div>;
+  if (!simulation) return <div className="min-h-screen bg-black flex items-center justify-center text-white">Simulation not found.</div>;
+
+  const results = simulation.results || {};
+  const history = results.history || [];
+  const distribution = results.distribution || {};
+
+  const chartData = history.map((h: any) => ({
+    name: `Step ${h.step}`,
+    value: parseFloat((h.sentiment * 1000).toFixed(0)), 
+    volatility: h.volatility
+  }));
+
+  const personaData = Object.entries(distribution).map(([name, value]) => ({
+    name,
+    value
+  }));
+
   return (
     <div className="flex flex-col min-h-screen bg-black text-white p-6 pb-24">
       <div className="max-w-5xl mx-auto w-full">
@@ -28,8 +58,10 @@ export default function PredictionReport({ params }: { params: { id: string } })
                 <ArrowLeft className="h-4 w-4 mr-2" /> Back
               </Button>
             </Link>
-            <h1 className="text-3xl font-bold tracking-tight">Market Crash 2026 Simulation</h1>
-            <Badge className="bg-green-500/10 text-green-400 border-green-500/50">High Confidence</Badge>
+            <h1 className="text-3xl font-bold tracking-tight">{simulation.name}</h1>
+            <Badge className={simulation.status === 'completed' ? "bg-green-500/10 text-green-400 border-green-500/50" : "bg-blue-500/10 text-blue-400"}>
+              {simulation.status === 'completed' ? 'High Confidence' : 'Processing'}
+            </Badge>
           </div>
           <div className="flex gap-2">
             <Button variant="outline" size="sm" className="border-white/10 hover:bg-white/5">
@@ -45,17 +77,17 @@ export default function PredictionReport({ params }: { params: { id: string } })
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
           <Card className="bg-purple-600/10 border-purple-500 p-6 flex flex-col justify-center text-center">
             <p className="text-purple-400 text-sm font-medium uppercase tracking-widest mb-1">Confidence Score</p>
-            <h2 className="text-6xl font-black gradient-text">87.4%</h2>
+            <h2 className="text-6xl font-black gradient-text">{results.confidence || 0}%</h2>
           </Card>
           <Card className="bg-white/5 border-white/10 p-6 flex flex-col justify-center text-center">
             <p className="text-zinc-500 text-sm font-medium uppercase tracking-widest mb-1">Trend Direction</p>
             <div className="flex items-center justify-center text-green-400 font-bold text-4xl">
-              <TrendingUp className="mr-2 h-8 w-8" /> Bullish
+              <TrendingUp className="mr-2 h-8 w-8" /> {results.trend || 'Neutral'}
             </div>
           </Card>
           <Card className="bg-white/5 border-white/10 p-6 flex flex-col justify-center">
-            <p className="text-zinc-500 text-sm font-medium uppercase tracking-widest mb-1">Market Sentiment</p>
-            <p className="text-xl font-medium">Aggressive Accumulation Phase</p>
+            <p className="text-zinc-500 text-sm font-medium uppercase tracking-widest mb-1">Simulation Scale</p>
+            <p className="text-xl font-medium">{simulation.agent_count} AI Agents • {simulation.steps} steps</p>
           </Card>
         </div>
 
@@ -64,19 +96,19 @@ export default function PredictionReport({ params }: { params: { id: string } })
           <Card className="bg-white/5 border-white/10 p-6">
             <CardHeader className="px-0 pt-0">
               <CardTitle className="text-lg">Swarm Intelligence Signal</CardTitle>
-              <CardDescription>Aggregation of 500 agent decisions across 24 steps.</CardDescription>
+              <CardDescription>Aggregation of {simulation.agent_count} agent decisions across {simulation.steps} steps.</CardDescription>
             </CardHeader>
             <div className="h-[300px] w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={data}>
+                <LineChart data={chartData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#333" />
-                  <XAxis dataKey="name" stroke="#666" fontSize={12} />
+                  <XAxis dataKey="name" stroke="#666" fontSize={10} />
                   <YAxis stroke="#666" fontSize={12} />
                   <Tooltip 
                     contentStyle={{ backgroundColor: "#000", border: "1px solid #333" }}
                     itemStyle={{ color: "#a855f7" }}
                   />
-                  <Line type="monotone" dataKey="value" stroke="#a855f7" strokeWidth={3} dot={{ fill: "#a855f7" }} />
+                  <Line type="monotone" dataKey="value" stroke="#a855f7" strokeWidth={3} dot={false} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -89,7 +121,7 @@ export default function PredictionReport({ params }: { params: { id: string } })
             </CardHeader>
             <div className="h-[300px] w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={data}>
+                <BarChart data={personaData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#333" />
                   <XAxis dataKey="name" stroke="#666" fontSize={12} />
                   <YAxis stroke="#666" fontSize={12} />
@@ -111,16 +143,12 @@ export default function PredictionReport({ params }: { params: { id: string } })
           </h2>
           <div className="space-y-4 text-zinc-400 leading-relaxed text-lg">
             <p>
-              The simulation results from our 500-agent swarm indicate a <strong>significant divergence</strong> between high-net-worth personas and retail traders. 
-              While enterprise agents are currently in a defensive posture, the overwhelming "noise" from the retail subset suggests a short-lived accumulation phase.
-            </p>
-            <p>
-              We observe a high probability of <strong>momentum convergence</strong> within the next 48 hours, likely triggered by the seed data's emphasis on central bank volatility.
+              {results.summary}
             </p>
             <div className="p-4 bg-purple-500/5 border border-purple-500/20 rounded-lg flex items-start gap-3">
               <Info className="h-5 w-5 text-purple-400 mt-1 shrink-0" />
               <p className="text-sm text-purple-300">
-                <strong>Founder Logic:</strong> This swarm result implies that traditional RSI indicators are currently lagging. The simulation suggests a "buy the rumor" event is already 70% priced in by agents.
+                <strong>Founder Logic:</strong> This swarm result implies that the current market outlook is {results.trend?.toLowerCase()}. The simulation suggests a {results.confidence}% probability of trend continuation within the next {simulation.steps} cycles.
               </p>
             </div>
           </div>
